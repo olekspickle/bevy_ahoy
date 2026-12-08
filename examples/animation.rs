@@ -81,6 +81,8 @@ fn main() -> AppExit {
             ExampleUtilPlugin,
         ))
         .add_input_context::<PlayerInput>()
+        // avian 0.8 derives Reflect but misses #[reflect(Component)]; world assets need it
+        .register_type_data::<BodySizeMetrics, ReflectComponent>()
         .insert_resource(ClearColor(tailwind::SKY_200.into()))
         .add_systems(Startup, setup)
         .add_systems(
@@ -155,7 +157,7 @@ pub struct PlayerModel(Handle<Gltf>);
 struct SpawnPlayer;
 
 fn spawn_player(
-    _: On<Insert, SpawnPlayer>,
+    _: On<Insert<SpawnPlayer>>,
     player_model: Res<PlayerModel>,
     gltfs: Res<Assets<Gltf>>,
     spawners: Query<(Entity, &Transform), With<SpawnPlayer>>,
@@ -200,41 +202,52 @@ pub(crate) struct PlayerInput;
 
 impl PlayerInput {
     fn on_add(mut world: DeferredWorld, ctx: HookContext) {
-        world
-            .commands()
-            .entity(ctx.entity)
-            .insert(actions!(PlayerInput[
-                (
-                    Action::<Movement>::new(),
-                    DeadZone::default(),
-                    Scale::splat(0.3),
-                    Bindings::spawn((
-                        Cardinal::wasd_keys(),
-                        Axial::left_stick()
-                    ))
-                ),
-                (
-                    Action::<RotateCamera>::new(),
-                    Bindings::spawn((
-                        Spawn((Binding::mouse_motion(), Scale::splat(0.07))),
-                        Axial::right_stick().with((Scale::splat(4.0), DeadZone::default())),
-                    )),
-                ),
-                (
-                    Action::<Jump>::new(),
-                    Press::default(),
-                    bindings![KeyCode::Space,  GamepadButton::South],
-                ),
-                (
-                    Action::<Crouch>::new(),
-                    bindings![KeyCode::ControlLeft, GamepadButton::LeftTrigger2],
-                ),
-                (
-                    Action::<Dash>::new(),
-                    Press::default(),
-                    bindings![KeyCode::AltLeft, GamepadButton::East],
-                ),
-            ]));
+        world.commands().entity(ctx.entity).apply_scene(bsn! {
+            Actions<PlayerInput> [
+                Action<Movement>::new()
+                DeadZone
+                ~Scale::splat(0.3)
+                Bindings [
+                    {preset::cardinal::wasd_keys()}
+                    --
+                    {preset::axial::left_stick()}
+                ]
+                --
+                Action<RotateCamera>::new()
+                Bindings [
+                    Binding::mouse_motion()
+                    ~Scale::splat(0.07)
+                    --
+                    {preset::axial::new(
+                        (GamepadAxis::RightStickX, Scale::splat(4.0), DeadZone::default()),
+                        (GamepadAxis::RightStickY, Scale::splat(4.0), DeadZone::default())
+                    )}
+                ]
+                --
+                Action<Jump>::new()
+                Press
+                Bindings [
+                    Binding(KeyCode::Space)
+                    --
+                    Binding(GamepadButton::South)
+                ]
+                --
+                Action<Crouch>::new()
+                Bindings [
+                    Binding(KeyCode::ControlLeft)
+                    --
+                    Binding(GamepadButton::LeftTrigger2)
+                ]
+                --
+                Action<Dash>::new()
+                Press
+                Bindings [
+                    Binding(KeyCode::AltLeft)
+                    --
+                    Binding(GamepadButton::East)
+                ]
+            ]
+        });
     }
 }
 
