@@ -23,13 +23,20 @@ impl Plugin for AhoyInputPlugin {
             .add_observer(apply_mantle)
             .add_observer(apply_climbdown)
             .add_observer(apply_dash)
+            .init_resource::<AhoyInputTiming>()
             .add_systems(
                 RunFixedMainLoop,
                 clear_accumulated_input
                     .run_if(did_fixed_timestep_run_this_frame)
+                    .run_if(resource_equals(AhoyInputTiming::PerFrame))
                     .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
             )
-            .add_systems(PreUpdate, tick_timers.in_set(EnhancedInputSystems::Update));
+            .add_systems(
+                PreUpdate,
+                tick_timers
+                    .run_if(resource_equals(AhoyInputTiming::PerFrame))
+                    .in_set(EnhancedInputSystems::Update),
+            );
 
         #[cfg(feature = "pickup")]
         app.add_observer(apply_drop)
@@ -100,6 +107,19 @@ pub struct DropObject;
 #[derive(Debug, InputAction)]
 #[action_output(bool)]
 pub struct ThrowObject;
+
+/// When [`AccumulatedInput`] is cleared and its buffer stopwatches advance.
+#[derive(Resource, Clone, Copy, Default, Debug, PartialEq, Eq, Reflect)]
+#[reflect(Resource)]
+pub enum AhoyInputTiming {
+    /// Input contexts are evaluated once per frame (the `bevy_enhanced_input` default):
+    /// clear after each fixed loop and age buffers by frame time.
+    #[default]
+    PerFrame,
+    /// Input contexts are evaluated in `FixedPreUpdate`, e.g. for rollback networking:
+    /// clear after every tick and age buffers by fixed time, so replayed ticks are deterministic.
+    PerTick,
+}
 
 /// Input accumulated since the last fixed update loop. Is cleared after every fixed update loop.
 #[derive(Component, Clone, Reflect, PartialEq, Default, Debug, MapEntities)]
@@ -249,7 +269,7 @@ fn apply_throw(
     });
 }
 
-fn clear_accumulated_input(mut accumulated_inputs: Query<&mut AccumulatedInput>) {
+pub(crate) fn clear_accumulated_input(mut accumulated_inputs: Query<&mut AccumulatedInput>) {
     for mut accumulated_input in &mut accumulated_inputs {
         *accumulated_input = AccumulatedInput {
             last_movement: default(),
@@ -265,7 +285,7 @@ fn clear_accumulated_input(mut accumulated_inputs: Query<&mut AccumulatedInput>)
     }
 }
 
-fn tick_timers(mut inputs: Query<&mut AccumulatedInput>, time: Res<Time>) {
+pub(crate) fn tick_timers(mut inputs: Query<&mut AccumulatedInput>, time: Res<Time>) {
     for mut input in inputs.iter_mut() {
         if let Some(jumped) = input.jumped.as_mut() {
             jumped.tick(time.delta());

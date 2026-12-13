@@ -20,8 +20,8 @@ pub mod prelude {
         Dashing, GravityScaling, WallRunning,
         camera::{CharacterControllerCamera, CharacterControllerCameraOf},
         input::{
-            Climbdown, Crane, Crouch, Dash, GlobalMovement, Jump, Mantle, Movement, RotateCamera,
-            SwimUp, Tac, YankCamera,
+            AhoyInputTiming, Climbdown, Crane, Crouch, Dash, GlobalMovement, Jump, Mantle,
+            Movement, RotateCamera, SwimUp, Tac, YankCamera,
         },
         water::{Water, WaterLevel, WaterState},
     };
@@ -53,7 +53,10 @@ pub use crate::{
     fixed_update_utils::AhoyFixedUpdateUtilsPlugin, input::AhoyInputPlugin, kcc::AhoyKccPlugin,
     water::AhoyWaterPlugin,
 };
-use crate::{input::AccumulatedInput, prelude::*};
+use crate::{
+    input::{AccumulatedInput, AhoyInputTiming},
+    prelude::*,
+};
 use avian3d::character_controller::move_and_slide::MoveHitData;
 use bevy_app::PluginGroupBuilder;
 use bevy_ecs::{entity::MapEntities, intern::Interned, schedule::ScheduleLabel};
@@ -77,6 +80,7 @@ mod water;
 /// Also adds [`AvianPickupPlugin`] if `pickup` feature is enabled.
 pub struct AhoyPlugins {
     schedule: Interned<dyn ScheduleLabel>,
+    input_timing: AhoyInputTiming,
 }
 
 impl AhoyPlugins {
@@ -84,15 +88,21 @@ impl AhoyPlugins {
     pub fn new(schedule: impl ScheduleLabel) -> Self {
         Self {
             schedule: schedule.intern(),
+            input_timing: AhoyInputTiming::default(),
         }
+    }
+
+    /// Set when [`AccumulatedInput`] is cleared; use [`AhoyInputTiming::PerTick`] when input
+    /// contexts are evaluated in `FixedPreUpdate`.
+    pub fn with_input_timing(mut self, input_timing: AhoyInputTiming) -> Self {
+        self.input_timing = input_timing;
+        self
     }
 }
 
 impl Default for AhoyPlugins {
     fn default() -> Self {
-        Self {
-            schedule: FixedPostUpdate.intern(),
-        }
+        Self::new(FixedPostUpdate)
     }
 }
 
@@ -103,6 +113,7 @@ impl PluginGroup for AhoyPlugins {
                 schedule: self.schedule,
             })
             .add(AhoyCameraPlugin)
+            .add(AhoyInputTimingPlugin(self.input_timing))
             .add(AhoyInputPlugin)
             .add(AhoyKccPlugin {
                 schedule: self.schedule,
@@ -119,6 +130,15 @@ impl PluginGroup for AhoyPlugins {
             .add(AhoyPickupGluePlugin);
 
         plugin
+    }
+}
+
+/// Inserts [`AhoyInputTiming`] before [`AhoyInputPlugin`] falls back to the default.
+struct AhoyInputTimingPlugin(AhoyInputTiming);
+
+impl Plugin for AhoyInputTimingPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(self.0);
     }
 }
 

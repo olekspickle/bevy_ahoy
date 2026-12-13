@@ -18,7 +18,8 @@ use tracing::{error, warn};
 use crate::{
     AirJumpState, AirJumping, CharacterControllerDerivedProps, CharacterControllerOutput,
     CharacterControllerState, CharacterLook, DashProgress, DashState, Dashing, GravityScaling,
-    MantleOutput, MantleState, WallRunProgress, WallRunState, WallRunning, input::AccumulatedInput,
+    MantleOutput, MantleState, WallRunProgress, WallRunState, WallRunning,
+    input::{AccumulatedInput, AhoyInputTiming, clear_accumulated_input, tick_timers},
     prelude::*,
 };
 
@@ -29,6 +30,14 @@ pub struct AhoyKccPlugin {
 impl Plugin for AhoyKccPlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(self.schedule, run_kcc.in_set(AhoySystems::MoveCharacters))
+            .add_systems(
+                self.schedule,
+                (tick_timers, clear_accumulated_input)
+                    .chain()
+                    .after(run_kcc)
+                    .in_set(AhoySystems::MoveCharacters)
+                    .run_if(resource_equals(AhoyInputTiming::PerTick)),
+            )
             .add_systems(Update, (spin_character_look,))
             .add_systems(PreUpdate, setup_collider);
     }
