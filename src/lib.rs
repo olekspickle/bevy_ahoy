@@ -48,6 +48,8 @@ pub use avian_pickup::{
     },
 };
 
+#[cfg(feature = "lightyear")]
+pub use crate::lightyear::AhoyLightyearPlugin;
 pub use crate::{
     camera::AhoyCameraPlugin, dynamics::AhoyDynamicPlugin,
     fixed_update_utils::AhoyFixedUpdateUtilsPlugin, input::AhoyInputPlugin, kcc::AhoyKccPlugin,
@@ -69,6 +71,8 @@ mod dynamics;
 mod fixed_update_utils;
 pub mod input;
 mod kcc;
+#[cfg(feature = "lightyear")]
+mod lightyear;
 #[cfg(feature = "pickup")]
 mod pickup_glue;
 mod water;
