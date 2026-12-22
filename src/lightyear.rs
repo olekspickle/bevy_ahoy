@@ -10,10 +10,10 @@ use crate::{
     water::WaterState,
 };
 use bevy_app::{App, Plugin};
-use bevy_ecs::prelude::{Add, Commands, On, Query, With, Without};
+use bevy_ecs::prelude::{Add, Commands, On, Query, With};
+use lightyear_core::prelude::Interpolated;
 use lightyear_inputs_bei::prelude::InputRegistryExt;
 use lightyear_prediction::prelude::PredictionAppRegistrationExt;
-use lightyear_replication::prelude::{Controlled, Remote};
 
 /// Registers Ahoy's actions and state with lightyear.
 ///
@@ -46,14 +46,15 @@ impl Plugin for AhoyLightyearPlugin {
         app.local_rollback::<WaterState>();
         app.local_rollback::<CharacterLook>();
 
-        app.add_observer(skip_kcc_on_remote);
+        app.add_observer(skip_kcc_on_interpolated);
     }
 }
 
-/// Remote characters follow interpolated server state, so the KCC must not move them.
-fn skip_kcc_on_remote(
-    on: On<Add<CharacterController>>,
-    remotes: Query<(), (With<Remote>, Without<Controlled>)>,
+/// Interpolated characters follow server state, so the KCC must not move them.
+/// Either component can arrive last.
+fn skip_kcc_on_interpolated(
+    on: On<Add<(CharacterController, Interpolated)>>,
+    remotes: Query<(), (With<CharacterController>, With<Interpolated>)>,
     mut commands: Commands,
 ) {
     if remotes.contains(on.entity) {
